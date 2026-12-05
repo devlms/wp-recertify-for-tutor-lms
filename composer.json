@@ -1,0 +1,19 @@
+{
+  "name": "devlms/wp-recertify-for-tutor-lms",
+  "description": "Course completions expire in Tutor LMS: reminders, then a reset.",
+  "license": "GPL-3.0-or-later",
+  "require-dev": {
+    "phpunit/phpunit": "^9.6",
+    "yoast/phpunit-polyfills": "^2.0",
+    "wp-coding-standards/wpcs": "^3.1",
+    "phpcompatibility/phpcompatibility-wp": "^2.1"
+  },
+  "config": {
+    "allow-plugins": {
+      "dealerdirect/phpcodesniffer-composer-installer": true
+    },
+    "platform": {
+      "php": "7.4.33"
+    }
+  }
+}
