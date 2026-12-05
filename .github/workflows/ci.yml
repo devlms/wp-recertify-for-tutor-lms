@@ -30,6 +30,11 @@ jobs:
         run: |
           jq --arg php "${{ matrix.php }}" --arg wp "WordPress/WordPress#${{ matrix.wp }}" '.phpVersion=$php | .core=$wp' .wp-env.json > .wp-env.override.json
       - run: npx wp-env start
+      - name: Show the versions under test
+        run: |
+          npx wp-env run tests-cli php -r 'echo "PHP ", PHP_VERSION, PHP_EOL;'
+          npx wp-env run tests-cli wp core version
+          npx wp-env run tests-cli wp plugin list --fields=name,version,status
       - run: npm run test:php
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
