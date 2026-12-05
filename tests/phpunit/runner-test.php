@@ -209,6 +209,89 @@ class Runner_Test extends RFTL_TestCase {
 		$this->assertTrue( $this->is_completed( $c['course'], $newer ) );
 	}
 
+	public function test_quiz_attempts_go_and_auto_complete_does_not_bring_the_completion_back(): void {
+		global $wpdb;
+		$c     = $this->course( 365 );
+		$user  = $this->completed_learner( $c, 400 );
+		$other = $this->completed_learner( $c, 10 );
+		$quiz  = self::factory()->post->create(
+			array(
+				'post_type'   => 'tutor_quiz',
+				'post_parent' => wp_get_post_parent_id( $c['lesson'] ),
+				'post_status' => 'publish',
+			)
+		);
+		foreach ( array( $user, $other ) as $uid ) {
+			$wpdb->insert(
+				$wpdb->prefix . 'tutor_quiz_attempts',
+				array(
+					'course_id'          => $c['course'],
+					'quiz_id'            => $quiz,
+					'user_id'            => $uid,
+					'total_marks'        => 10,
+					'earned_marks'       => 9,
+					'attempt_status'     => 'attempt_ended',
+					'attempt_started_at' => '2025-01-01 10:00:00',
+					'attempt_ended_at'   => '2025-01-01 10:20:00',
+					'result'             => 'pass',
+				)
+			);
+		}
+		tutor_utils()->update_option( 'auto_course_complete_on_all_lesson_completion', 'on' );
+		// Tutor 4.2.4's QuizModel::delete_quiz_attempt() calls wpdb::prepare() without placeholders; the delete still runs.
+		$this->setExpectedIncorrectUsage( 'wpdb::prepare' );
+
+		Runner::run( $this->now );
+
+		$count = static function ( $uid ) use ( $wpdb, $c ) {
+			return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}tutor_quiz_attempts WHERE course_id = %d AND user_id = %d", $c['course'], $uid ) );
+		};
+		$this->assertSame( 0, $count( $user ) );
+		$this->assertSame( 1, $count( $other ) );
+		$this->assertFalse( CourseModel::can_autocomplete_course( $c['course'], $user ) );
+		$this->assertFalse( $this->is_completed( $c['course'], $user ) );
+	}
+
+	public function test_a_learner_no_longer_enrolled_is_reset_without_emails(): void {
+		global $wpdb;
+		$c    = $this->course( 365, array( 30 ) );
+		$gone = $this->completed_learner( $c, 400 );
+		$left = $this->completed_learner( $c, 345 );
+		$wpdb->update(
+			$wpdb->posts,
+			array( 'post_status' => 'cancel' ),
+			array(
+				'post_type'   => 'tutor_enrolled',
+				'post_parent' => $c['course'],
+			)
+		);
+
+		$result = Runner::run( $this->now );
+
+		$this->assertSame( 1, $result['expired'] );
+		$this->assertSame( 0, $result['reminded'] );
+		$this->assertFalse( $this->is_completed( $c['course'], $gone ) );
+		$this->assertTrue( $this->is_completed( $c['course'], $left ) );
+		$this->assertSame( array(), $this->mails() );
+	}
+
+	public function test_a_reminder_that_fails_to_send_is_tried_again_next_run(): void {
+		$c = $this->course( 365, array( 30 ) );
+		$this->completed_learner( $c, 345 );
+		$fail = static function () {
+			return false;
+		};
+		add_filter( 'pre_wp_mail', $fail );
+		$first = Runner::run( $this->now );
+		remove_filter( 'pre_wp_mail', $fail );
+
+		$second = Runner::run( $this->now + DAY_IN_SECONDS );
+
+		$this->assertSame( 0, $first['reminded'] );
+		$this->assertSame( 1, $second['reminded'] );
+		$this->assertCount( 1, $this->mails() );
+	}
+
 	public function test_a_deleted_user_is_skipped(): void {
 		$c    = $this->course( 365 );
 		$user = $this->completed_learner( $c, 400 );

@@ -21,10 +21,10 @@ final class Mail {
 	 * @param int $course_id Course id.
 	 * @param int $expires   Expiry time.
 	 */
-	public static function reminder( int $user_id, int $course_id, int $expires ): void {
+	public static function reminder( int $user_id, int $course_id, int $expires ): bool {
 		$user = get_userdata( $user_id );
 		if ( ! $user ) {
-			return;
+			return false;
 		}
 		$switched = switch_to_user_locale( $user_id );
 		$course   = get_the_title( $course_id );
@@ -39,10 +39,11 @@ final class Mail {
 			$date,
 			get_permalink( $course_id )
 		);
-		self::send( $user->user_email, $subject, $body );
+		$sent = self::send( $user->user_email, $subject, $body );
 		if ( $switched ) {
 			restore_previous_locale();
 		}
+		return $sent;
 	}
 
 	/**
@@ -51,10 +52,10 @@ final class Mail {
 	 * @param int $user_id   User id.
 	 * @param int $course_id Course id.
 	 */
-	public static function expired( int $user_id, int $course_id ): void {
+	public static function expired( int $user_id, int $course_id ): bool {
 		$user = get_userdata( $user_id );
 		if ( ! $user ) {
-			return;
+			return false;
 		}
 		$switched = switch_to_user_locale( $user_id );
 		$course   = get_the_title( $course_id );
@@ -67,10 +68,11 @@ final class Mail {
 			$course,
 			get_permalink( $course_id )
 		);
-		self::send( $user->user_email, $subject, $body );
+		$sent = self::send( $user->user_email, $subject, $body );
 		if ( $switched ) {
 			restore_previous_locale();
 		}
+		return $sent;
 	}
 
 	/**
@@ -79,9 +81,10 @@ final class Mail {
 	 * @param string $to      Address.
 	 * @param string $subject Subject.
 	 * @param string $body    Body.
+	 * @return bool Whether WordPress accepted it.
 	 */
-	private static function send( string $to, string $subject, string $body ): void {
-		wp_mail(
+	private static function send( string $to, string $subject, string $body ): bool {
+		return (bool) wp_mail(
 			$to,
 			(string) apply_filters( 'rftl_mail_subject', $subject, $to ),
 			(string) apply_filters( 'rftl_mail_body', $body, $to )

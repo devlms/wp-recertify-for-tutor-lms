@@ -218,6 +218,21 @@ final class Admin {
 			return;
 		}
 
+		$per_page = 100;
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Paging only.
+		$paged = isset( $_GET['paged'] ) ? max( 1, absint( $_GET['paged'] ) ) : 1;
+		$pages = (int) ceil( count( $rows ) / $per_page );
+		$paged = min( $paged, max( 1, $pages ) );
+		$links = paginate_links(
+			array(
+				'base'    => add_query_arg( 'paged', '%#%', self::url( $course_id ) ),
+				'format'  => '',
+				'current' => $paged,
+				'total'   => $pages,
+			)
+		);
+		$rows  = array_slice( $rows, ( $paged - 1 ) * $per_page, $per_page );
+
 		echo '<div class="rftl-scroll"><table class="widefat striped"><caption class="screen-reader-text">' . esc_html__( 'Learners', 'recertify-for-tutor-lms' ) . '</caption><thead><tr>';
 		foreach ( array( __( 'Learner', 'recertify-for-tutor-lms' ), __( 'Completed', 'recertify-for-tutor-lms' ), __( 'Expires', 'recertify-for-tutor-lms' ), __( 'State', 'recertify-for-tutor-lms' ) ) as $h ) {
 			echo '<th scope="col">' . esc_html( $h ) . '</th>';
@@ -231,6 +246,9 @@ final class Admin {
 			echo '<td>' . self::state_html( $s['days'] > 0 ? $r->state : 'off_' . $r->state ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput -- Escaped in state_html.
 		}
 		echo '</tbody></table></div>';
+		if ( $links ) {
+			echo '<nav class="tablenav" aria-label="' . esc_attr__( 'Learner pages', 'recertify-for-tutor-lms' ) . '"><div class="tablenav-pages">' . wp_kses_post( $links ) . '</div></nav>';
+		}
 	}
 
 	/**

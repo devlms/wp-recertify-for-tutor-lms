@@ -52,7 +52,7 @@ final class Runner {
 					}
 					continue;
 				}
-				if ( self::remind( $course_id, $row, $settings['reminders'], $expires, $now ) ) {
+				if ( self::enrolled( $course_id, (int) $row->user_id ) && self::remind( $course_id, $row, $settings['reminders'], $expires, $now ) ) {
 					++$out['reminded'];
 				}
 			}
@@ -104,8 +104,32 @@ final class Runner {
 		if ( ! History::record_reminder( (int) $row->user_id, $course_id, (int) $row->comment_ID, $nearest, gmdate( 'Y-m-d H:i:s', $now ) ) ) {
 			return false;
 		}
-		Mail::reminder( (int) $row->user_id, $course_id, $expires );
+		if ( ! Mail::reminder( (int) $row->user_id, $course_id, $expires ) ) {
+			// Not sent: forget it so the next run tries again.
+			History::forget_reminder( (int) $row->comment_ID, $nearest );
+			return false;
+		}
 		return true;
+	}
+
+	/**
+	 * Whether a learner still has an active enrolment in the course.
+	 *
+	 * @param int $course_id Course id.
+	 * @param int $user_id   User id.
+	 * @return bool
+	 */
+	private static function enrolled( int $course_id, int $user_id ): bool {
+		global $wpdb;
+		// Not EnrollmentModel::is_enrolled(): it caches a "no" for the whole request, so it can be stale within one run.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		return (bool) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT ID FROM {$wpdb->posts} WHERE post_type = 'tutor_enrolled' AND post_parent = %d AND post_author = %d AND post_status = 'completed' LIMIT 1",
+				$course_id,
+				$user_id
+			)
+		);
 	}
 
 	/**
@@ -117,8 +141,9 @@ final class Runner {
 	 * @return bool
 	 */
 	private static function expire( int $course_id, $row, int $now ): bool {
-		$user_id = (int) $row->user_id;
-		$lessons = 0;
+		$user_id  = (int) $row->user_id;
+		$enrolled = self::enrolled( $course_id, $user_id );
+		$lessons  = 0;
 		foreach ( tutor_utils()->get_course_content_ids_by( tutor()->lesson_post_type, tutor()->course_post_type, $course_id ) as $lesson_id ) {
 			if ( get_user_meta( $user_id, '_tutor_completed_lesson_id_' . $lesson_id, true ) ) {
 				++$lessons;
@@ -130,7 +155,10 @@ final class Runner {
 		if ( tutor_utils()->is_completed_course( $course_id, $user_id, false ) ) {
 			return false;
 		}
-		Mail::expired( $user_id, $course_id );
+		// Learners who left the course lose the completion too, but get no "take it again" email.
+		if ( $enrolled ) {
+			Mail::expired( $user_id, $course_id );
+		}
 
 		/**
 		 * After a learner's completion of a course expired and their progress was reset.

@@ -108,6 +108,24 @@ final class History {
 	}
 
 	/**
+	 * Remove a reminder record whose email could not be sent.
+	 *
+	 * @param int $completion_id Completion row id.
+	 * @param int $days          Reminder threshold.
+	 */
+	public static function forget_reminder( int $completion_id, int $days ): void {
+		global $wpdb;
+		$wpdb->delete(
+			$wpdb->prefix . 'rftl_reminders',
+			array(
+				'completion_id' => $completion_id,
+				'days'          => $days,
+			),
+			array( '%d', '%d' )
+		);
+	}
+
+	/**
 	 * How many reminders a learner has been sent.
 	 *
 	 * @param int $user_id User id.
